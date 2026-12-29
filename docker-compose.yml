@@ -53,6 +53,10 @@ services:
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3001}
       # Internal URL the app uses to reach the Puppeteer render service.
       BROWSER_SERVICE_URL: http://browser:4000
+      # Recommended approach: Google-powered results via a SERP API.
+      SERP_API_KEY: ${SERP_API_KEY:-}
+      SERP_PROVIDER: ${SERP_PROVIDER:-serper}
+      FALLBACK_REDIRECT: ${FALLBACK_REDIRECT:-false}
     ports:
       - "3001:3000"
     depends_on:
