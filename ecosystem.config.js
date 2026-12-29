@@ -1,0 +1,40 @@
+module.exports = {
+  apps: [
+    {
+      name: 'urlshortener-nextjs',
+      script: 'npm',
+      args: 'start',
+      cwd: '/path/to/urlshortner',
+      instances: 1,
+      exec_mode: 'fork',
+      autorestart: true,
+      watch: false,
+      max_memory_restart: '500M',
+      env: {
+        NODE_ENV: 'production',
+        PORT: 3001,
+      },
+      error_file: './logs/nextjs-error.log',
+      out_file: './logs/nextjs-out.log',
+      log_date_format: 'YYYY-MM-DD HH:mm:ss',
+    },
+    {
+      name: 'browser-rendering-service',
+      script: 'node',
+      args: 'server.js',
+      cwd: '/path/to/urlshortner/browser-service',
+      instances: 1,
+      exec_mode: 'fork',
+      autorestart: true,
+      watch: false,
+      max_memory_restart: '1G',
+      env: {
+        NODE_ENV: 'production',
+        PORT: 4000,
+      },
+      error_file: './logs/browser-error.log',
+      out_file: './logs/browser-out.log',
+      log_date_format: 'YYYY-MM-DD HH:mm:ss',
+    },
+  ],
+};

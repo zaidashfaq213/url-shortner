@@ -1,0 +1,95 @@
+# Docker Compose for the URL shortener.
+#
+#   docker compose up --build
+#
+# Services:
+#   db      - PostgreSQL 16
+#   migrate - applies Prisma migrations once, then exits (prisma migrate deploy)
+#   app     - Next.js 16 app (standalone output)  -> http://localhost:3001
+#   browser - Puppeteer rendering service          -> http://localhost:4000
+#
+# The container DATABASE_URL points at the "db" service, not localhost. Override
+# credentials/token via a .env file or your shell environment if you like.
+
+x-db-url: &db_url "postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-urlshortener}?schema=public"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-urlshortener}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-urlshortener}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      target: migrator
+    environment:
+      DATABASE_URL: *db_url
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: runner
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: *db_url
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-dev-internal-token}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3001}
+      # Internal URL the app uses to reach the Puppeteer render service.
+      BROWSER_SERVICE_URL: http://browser:4000
+    ports:
+      - "3001:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  browser:
+    build:
+      context: ./browser-service
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4000
+      APP_INTERNAL_URL: http://app:3000
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-local-dev-internal-token}
+      # Optional residential/mobile proxy for rendering (best bot-block bypass):
+      #   PROXY_SERVER=http://user:pass@host:port
+      PROXY_SERVER: ${PROXY_SERVER:-}
+    ports:
+      - "4000:4000"
+    depends_on:
+      app:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  pgdata:
