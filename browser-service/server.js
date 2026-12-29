@@ -72,10 +72,12 @@ async function initBrowser() {
       '--disable-gpu',
       '--window-size=1920,1080',
       '--lang=en-US,en',
+      // Reduce automation fingerprints that Google checks for.
+      '--disable-blink-features=AutomationControlled',
     ];
     if (proxy) args.push(`--proxy-server=${proxy.server}`);
     browser = await puppeteer.launch({
-      headless: true,
+      headless: 'new',
       executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
       args,
     });

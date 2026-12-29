@@ -92,22 +92,29 @@ export async function GET(
 
     const html = await rendered.text();
 
-    if (!rendered.ok) {
-      // Upstream rendering failed; do not cache.
-      return servePage(html || 'Unable to render page', rendered.status, 'miss');
-    }
-
-    // Only cache a genuine page. If Google returned a bot challenge, serve it
-    // but leave the cache empty so a later visit can try again and succeed.
-    if (!looksLikeBotChallenge(html)) {
+    // Good render: cache it and serve inline (short URL stays in the bar).
+    if (rendered.ok && !looksLikeBotChallenge(html)) {
       await prisma.shortUrl.update({
         where: { id: record.id },
         data: { renderedHtml: html, renderedAt: new Date() },
       });
+      return servePage(html, 200, 'miss');
     }
 
-    return servePage(html, 200, 'miss');
+    // Server-side render was blocked (Google bot challenge) or failed. Fall
+    // back to sending the visitor's own browser straight to the original URL:
+    // from a normal residential browser Google loads without a challenge, so
+    // the user still sees the real results. (Address bar becomes the real URL
+    // in this fallback.) Disable with FALLBACK_REDIRECT=false.
+    if (process.env.FALLBACK_REDIRECT !== 'false') {
+      return NextResponse.redirect(record.originalUrl, 307);
+    }
+    return servePage(html, rendered.status || 200, 'miss');
   } catch {
+    // Rendering service unreachable/timed out — still get the user to the page.
+    if (process.env.FALLBACK_REDIRECT !== 'false') {
+      return NextResponse.redirect(record.originalUrl, 307);
+    }
     return htmlMessage(
       'Unable to load page',
       'The destination page could not be rendered right now. Please try again.',
