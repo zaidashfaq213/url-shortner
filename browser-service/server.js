@@ -79,6 +79,9 @@ async function initBrowser() {
     browser = await puppeteer.launch({
       headless: 'new',
       executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
+      // Persist cookies/session across renders so the server looks like a
+      // returning visitor rather than a brand-new bot every time.
+      userDataDir: process.env.PPTR_USER_DATA_DIR || '/tmp/pptr-profile',
       args,
     });
   }
@@ -149,11 +152,26 @@ app.get('/render/:shortCode', async (req, res) => {
       await page.setExtraHTTPHeaders({ 'Accept-Language': 'en-US,en;q=0.9' });
       await page.setViewport({ width: 1366, height: 768 });
 
+      // Pre-set Google's consent cookie so it doesn't bounce to a consent page.
+      try {
+        await page.setCookie(
+          { name: 'CONSENT', value: 'YES+', domain: '.google.com', path: '/' },
+          { name: 'CONSENT', value: 'YES+', domain: `.${parsedUrl.hostname}`, path: '/' }
+        );
+      } catch {}
+
       // Navigate to the Google Search URL
       await page.goto(originalUrl, {
         waitUntil: 'networkidle2',
         timeout: 30000,
       });
+
+      // Small human-like pause + scroll before reading the DOM.
+      try {
+        await page.mouse.move(400, 300);
+        await page.evaluate(() => window.scrollBy(0, 400));
+        await new Promise((r) => setTimeout(r, 1200));
+      } catch {}
 
       // Get the rendered HTML
       let html = await page.content();
